@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Convert Beat Saber maps from v4 to v3 and from v3 to v4, right in your browser.">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#191919">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>BeatConverter</title>
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="glow" aria-hidden="true"></div>
+<header>
+  <a class="logo" href="./" aria-label="BeatConverter"><img src="icon.svg" alt=""><span><b>BEAT</b>CONVERTER</span></a>
+</header>
+<main id="main">
+  <h1 class="sr-only">Convert Beat Saber maps between v3 and v4</h1>
+  <label id="drop" class="drop">
+    <input id="file" type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-describedby="drop-hint">
+    <span id="drop-title" class="drop-title">Choose map .zip file, or drop it here</span>
+    <span id="drop-hint" class="dim">v4 ⇄ v3</span>
+  </label>
+  <p id="status" class="card" role="status" hidden></p>
+  <div id="result" class="result"></div>
+  <noscript><p class="card error">This page needs JavaScript to convert maps.</p></noscript>
+</main>
+</body>
+</html>
