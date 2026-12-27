@@ -94,6 +94,37 @@ const SONGCORE_COLORS = {
   },
 };
 
+/* ---- Bookmarks: in the difficulty in v3, in "Bookmarks/ChroMapper.StandardExpert.bookmarks.dat" in v4 ---- */
+const bookmarkFile = (characteristic, difficulty) => `Bookmarks/ChroMapper.${characteristic}${difficulty}.bookmarks.dat`;
+
+/** Finds the bookmark files of every difficulty. The official editor can have more than one per difficulty. */
+function readBookmarks(folder) {
+  const found = [];
+  for (const [name, bytes] of folder.files) {
+    if (!/^bookmarks\/[^/]+\.bookmarks\.dat$/i.test(name)) continue;
+    try {
+      const { characteristic, difficulty, color, bookmarks } = parse(bytes);
+      const { r, g, b, a } = fromHex(color ?? "00FFFF");
+      found.push({
+        name, key: `${characteristic}${difficultyName(difficulty)}`.toLowerCase(),
+        bookmarks: list(bookmarks).map((o) => ({ b: o.beat ?? 0, n: o.text || o.label || "", c: [r, g, b, a] })),
+      });
+    } catch { /* not a bookmark file, so it's just copied */ }
+  }
+  return found;
+}
+function writeBookmarks(bookmarks, characteristic, difficulty) {
+  const colors = bookmarkColors(bookmarks);
+  return encode({
+    name: "ChroMapper", characteristic, difficulty, color: colors.length === 1 ? colors[0] : "00FFFF",
+    bookmarks: bookmarks.map((o) => ({ beat: o.b ?? 0, label: o.n ?? "", text: o.n ?? "" })),
+  }, 2);
+}
+const bookmarkColors = (bookmarks) => [...new Set(bookmarks.map(({ c }) => {
+  const [r, g, b] = Array.isArray(c) ? c : c ? [c.r, c.g, c.b] : [0, 1, 1];
+  return toHex({ r, g, b }).slice(0, 6);
+}))];
+
 const isRotating = (characteristic) => /^(90|360)Degree$/.test(characteristic);
 const difficultyName = (difficulty) => (difficulty === "Expert+" ? "ExpertPlus" : difficulty);
 function label(characteristic, difficulty) {
@@ -174,6 +205,7 @@ function analyzeV4(folder, info, version) {
     notice("loss", "Separate preview song", `v3 always plays the preview from the song itself, so "${info.songPreviewFilename}" isn't used anymore. The file stays in the ZIP.`);
   }
 
+  const bookmarkFiles = readBookmarks(folder);
   const schemes = list(info.colorSchemes).map((scheme) => {
     const both = scheme.useOverride ?? false;
     return { ...scheme, notes: scheme.overrideNotes ?? both, lights: scheme.overrideLights ?? both };
@@ -202,6 +234,14 @@ function analyzeV4(folder, info, version) {
       const mods = findMods(map, light.map);
       const { map: result, lost } = toV3(map, light.map, bpmEvents);
       diff.notes = countObjects(result);
+      diff.bookmarkFiles = bookmarkFiles.filter((file) => file.key === `${characteristic}${difficulty}`.toLowerCase());
+      if (diff.bookmarkFiles.length) { // these are what editors show, so they replace any in the difficulty itself
+        const { bookmarks: _, ...customData } = result.customData ?? {};
+        const bookmarks = new Map(diff.bookmarkFiles.flatMap((file) => file.bookmarks).map((o) => [`${o.b}\n${o.n}`, o]));
+        if (bookmarks.size) Object.assign(customData, { bookmarks: [...bookmarks.values()].sort((a, b) => a.b - b.b), bookmarksUseOfficialBpmEvents: true });
+        result.customData = customData;
+        if (!filled(customData)) delete result.customData;
+      }
       diff.output = encode(result);
       diff.lightshow = folder.find(beatmap.lightshowDataFilename);
       if (lost.njs) {
@@ -236,6 +276,7 @@ function analyzeV4(folder, info, version) {
       for (const name of [folder.find(beatmap.beatmapDataFilename), folder.find(beatmap.lightshowDataFilename)]) if (name && !kept.has(name)) output.delete(name);
     }
     if (audioDataName) output.delete(audioDataName);
+    for (const diff of job.diffs) for (const file of diff.bookmarkFiles ?? []) output.delete(file.name);
     const unusedName = namer([...output.keys(), "Info.dat", "BPMInfo.dat"]);
 
     const environments = list(info.environmentNames);
@@ -382,7 +423,9 @@ function analyzeV3(folder, info, version) {
         if (lost.unknownNote) notice("loss", "Unknown notes", `${plural(lost.unknownNote, "note")} of a type that doesn't exist will be left out.`, diff.label, "convert");
       }
       diff.timing = timeline(map.bpmEvents, bpm);
-      const result = toV4(map);
+      const { bookmarks, bookmarksUseOfficialBpmEvents: _, ...customData } = map.customData ?? {};
+      const result = toV4({ ...map, customData });
+      result.bookmarks = list(bookmarks);
       diff.converted = result;
       diff.options = mods.length ? ["keep", "convert"] : ["convert"];
       if (mods.length) {
@@ -390,6 +433,7 @@ function analyzeV3(folder, info, version) {
         notice("info", `${names} data`, `Mods can't read their data from v4 difficulty files. Everything keeps working because the v4 map will use this difficulty's v${mapVersion[0]} file, which the game supports.`, diff.label, "keep");
         notice("loss", `${names} effects`, "The data is copied into the v4 file, but the mods can't read it from there, so the effects won't show in the game.", diff.label, "convert");
       }
+      if (bookmarkColors(result.bookmarks).length > 1) notice("loss", "Bookmark colors", "v4 has one color for all bookmarks in a difficulty, so they'll all be cyan.", diff.label, "convert");
       if (result.lost.intFx) notice("loss", "Integer FX events", `v4 doesn't have ${plural(result.lost.intFx, "integer FX event")}. The game never used these.`, diff.label, "convert");
       if (result.lost.fractionalRotation) notice("loss", "Lane rotation", "v4 only has whole degrees, so some rotations will be rounded.", diff.label, "convert");
       if (result.lost.broken) notice("loss", "Broken references", `${plural(result.lost.broken, "reference")} in the file pointed to data that doesn't exist and will be left out.`, diff.label, "convert");
@@ -506,6 +550,11 @@ function analyzeV3(folder, info, version) {
         if (mode(diff) === "convert") {
           filename = unusedName(`${diff.difficulty}${diff.characteristic}`, ".beatmap.dat");
           output.set(filename, encode(diff.converted.beatmap));
+          if (diff.converted.bookmarks.length) {
+            const name = bookmarkFile(diff.characteristic, diff.difficulty);
+            if (folder.find(name)) output.delete(folder.find(name));
+            output.set(name, writeBookmarks(diff.converted.bookmarks, diff.characteristic, diff.difficulty));
+          }
         }
         const diffData = renameKeys(source._customData ?? {}, strip);
         // SongCore's white light colors in a color scheme have no place in v4 itself

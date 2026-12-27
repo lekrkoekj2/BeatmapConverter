@@ -20,7 +20,7 @@ v2 difficulties in a v3 map are converted to v4 as well. The v4 files need Beat 
 
 **v3 doesn't have:** NJS changes, light easings other than linear, objects with different rotations on the same beat, loudness (LUFS), a separate preview song, mappers and lighters per difficulty, and color schemes for only the notes or only the lights.
 
-**v4 doesn't have:** song time offset, shuffle, colors above 100%, fractional lane rotations, and BPM changes per difficulty.
+**v4 doesn't have:** song time offset, shuffle, colors above 100%, fractional lane rotations, different colors for bookmarks, and BPM changes per difficulty.
 
 The page only mentions the ones that a map really uses.
 

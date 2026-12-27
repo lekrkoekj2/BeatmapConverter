@@ -126,6 +126,8 @@ Deno.test("a whole v4 map → v3 → v4, through ZIP files", async () => {
   const files = new Map([
     ["Map/Info.dat", encode(V4_INFO)], ["Map/song.egg", new Uint8Array(100)], ["Map/é.txt", encode("extra")],
     ["Map/AudioData.dat", encode({ version: "4.0.0", songSampleCount: 441000, songFrequency: 44100, bpmData: [{ si: 0, ei: 220500, sb: 0, eb: 10 }, { si: 220500, ei: 441000, sb: 10, eb: 30 }] })],
+    ["Map/Bookmarks/ChroMapper.StandardEasy.bookmarks.dat", encode({ name: "ChroMapper", characteristic: "Standard", difficulty: "Easy", color: "FF0000", bookmarks: [{ beat: 90, label: "Verse", text: "Verse" }, { beat: 24, label: "Intro", text: "Intro" }] })],
+    ["Map/autosaves/1/Bookmarks/ChroMapper.StandardEasy.bookmarks.dat", encode({ characteristic: "Standard", difficulty: "Easy", bookmarks: [{ beat: 1, text: "Old" }] })],
     ...[0, 1, 2].map((i) => [`Map/${i}.beatmap.dat`, encode(beatmap)]), ["Map/Common.lightshow.dat", encode(lightshow)],
   ]);
   const zipped = await readZip(await (await writeZip(files)).arrayBuffer());
@@ -146,7 +148,8 @@ Deno.test("a whole v4 map → v3 → v4, through ZIP files", async () => {
   equal(info._customData._contributors[0], { _role: "r", _name: "n", _iconPath: "i.png" });
   equal(info._customData._contributors[1], { _role: "Mapper (Expert+)", _name: "Ann", _iconPath: "" });
   equal(parse(v3.get("EasyStandard.dat")).bpmEvents, [{ b: 0, m: 120 }, { b: 10, m: 240 }]);
-  equal([...v3.keys()].sort(), ["BPMInfo.dat", "EasyStandard.dat", "ExpertPlusStandard.dat", "Hard360Degree.dat", "Info.dat", "song.egg", "é.txt"].sort());
+  equal(parse(v3.get("EasyStandard.dat")).customData, { time: 12, bookmarks: [{ b: 24, n: "Intro", c: [1, 0, 0, 1] }, { b: 90, n: "Verse", c: [1, 0, 0, 1] }], bookmarksUseOfficialBpmEvents: true });
+  equal([...v3.keys()].sort(), ["autosaves/1/Bookmarks/ChroMapper.StandardEasy.bookmarks.dat", "BPMInfo.dat", "EasyStandard.dat", "ExpertPlusStandard.dat", "Hard360Degree.dat", "Info.dat", "song.egg", "é.txt"].sort());
 
   const again = open(v3);
   equal(again.direction, "v3-v4");
@@ -159,7 +162,8 @@ Deno.test("a whole v4 map → v3 → v4, through ZIP files", async () => {
   equal(info4.song.subTitle, "B (v4)");
   equal(info4.customData.characteristicData, V4_INFO.customData.characteristicData);
   equal(new Set(info4.difficultyBeatmaps.map((d) => d.lightshowDataFilename)).size, 1);
-  equal(parse(v4.get("EasyStandard.beatmap.dat")), beatmap);
+  equal(parse(v4.get("EasyStandard.beatmap.dat")), { ...beatmap, customData: { time: 12 } });
+  equal(parse(v4.get("Bookmarks/ChroMapper.StandardEasy.bookmarks.dat")), { name: "ChroMapper", characteristic: "Standard", difficulty: "Easy", color: "FF0000", bookmarks: [{ beat: 24, label: "Intro", text: "Intro" }, { beat: 90, label: "Verse", text: "Verse" }] });
   equal(parse(v4.get("AudioData.dat")).bpmData, [{ si: 0, ei: 220500, sb: 0, eb: 10 }, { si: 220500, ei: 441000, sb: 10, eb: 30 }]);
 
   const kept = parse(again.build({ diffs: {} }).get("Info.dat")).difficultyBeatmaps[0];
